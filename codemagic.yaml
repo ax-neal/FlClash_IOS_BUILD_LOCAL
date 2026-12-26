@@ -1,0 +1,62 @@
+workflows:
+  ios-unsigned:
+    name: iOS unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      # Keep in step with FLUTTER_VERSION in .github/workflows/build.yaml;
+      # the first script fails the build when the two drift apart.
+      flutter: 3.50.3
+      xcode: 27.2
+      vars:
+        # Submodule URLs are SSH; the build fetches them over HTTPS instead.
+        CM_RECURSIVE_SUBMODULE_INIT: 'false'
+      cache:
+        cache_paths:
+          - $HOME/.pub-cache
+          - $HOME/.cargo/registry
+          - $HOME/.cargo/git
+          - $HOME/Library/Caches/go-build
+          - $HOME/go/pkg/mod
+    scripts:
+      - name: Check the Flutter pin
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          pin=$(yq -e '.env.FLUTTER_VERSION' .github/workflows/build.yaml)
+          if [ "$pin" != '3.50.3' ]; then
+            echo "build.yaml pins Flutter $pin; update flutter: in codemagic.yaml to match" >&2
+            exit 1
+          fi
+          flutter --version
+          xcodebuild -version
+      - name: Fetch submodules
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          git config --global url.'https://github.com/'.insteadOf 'git@github.com:'
+          git submodule sync --recursive
+          git submodule update --init --recursive
+      - name: Install Go and Rust
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          go_version=$(yq -e '.env.GO_VERSION' .github/workflows/build.yaml)
+          curl -fsSL "https://go.dev/dl/go${go_version}.darwin-arm64.tar.gz" -o /tmp/go.tar.gz
+          mkdir -p "$HOME/go-sdk"
+          tar -xzf /tmp/go.tar.gz -C "$HOME/go-sdk" --strip-components=1
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+              sh -s -- -y --profile minimal --default-toolchain none
+          fi
+          export PATH="$HOME/go-sdk/bin:$HOME/.cargo/bin:$PATH"
+          echo "PATH=$PATH" >> "$CM_ENV"
+          go version
+          (cd concord && rustup toolchain install && rustup target add aarch64-apple-ios)
+      - name: Install dependencies
+        script: flutter pub get
+      - name: Package unsigned IPA
+        script: tool/package_ios.sh unsigned
+    artifacts:
+      - dist/*-unsigned.ipa
+      - dist/*-unsigned.symbols
