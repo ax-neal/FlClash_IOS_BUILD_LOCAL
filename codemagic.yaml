@@ -11,13 +11,13 @@ workflows:
       vars:
         # Submodule URLs are SSH; the build fetches them over HTTPS instead.
         CM_RECURSIVE_SUBMODULE_INIT: 'false'
-      cache:
-        cache_paths:
-          - $HOME/.pub-cache
-          - $HOME/.cargo/registry
-          - $HOME/.cargo/git
-          - $HOME/Library/Caches/go-build
-          - $HOME/go/pkg/mod
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - $HOME/Library/Caches/go-build
+        - $HOME/go/pkg/mod
     scripts:
       - name: Check the Flutter pin
         script: |
